@@ -1,0 +1,1791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="VaultCast grades pole vault practice conditions using live weather, wind direction, runway orientation, and athlete preferences." />
+  <title>VaultCast | Pole Vault Weather Score</title>
+  <style>
+    :root {
+      --bg: #06131f;
+      --bg-2: #0a2134;
+      --panel: rgba(255, 255, 255, 0.095);
+      --panel-strong: rgba(255, 255, 255, 0.145);
+      --text: #eef8ff;
+      --muted: #a9bfd0;
+      --line: rgba(255, 255, 255, 0.16);
+      --accent: #26f0a7;
+      --accent-2: #39b8ff;
+      --accent-3: #ffd166;
+      --danger: #ff5977;
+      --shadow: 0 24px 80px rgba(0, 0, 0, 0.35);
+      --radius-xl: 30px;
+      --radius-lg: 22px;
+      --radius-md: 16px;
+      --blur: blur(20px);
+      --score-color: #26f0a7;
+    }
+
+    body.light {
+      --bg: #e9f5ff;
+      --bg-2: #d9fff0;
+      --panel: rgba(255, 255, 255, 0.76);
+      --panel-strong: rgba(255, 255, 255, 0.95);
+      --text: #06131f;
+      --muted: #496274;
+      --line: rgba(6, 19, 31, 0.12);
+      --shadow: 0 20px 70px rgba(58, 94, 125, 0.20);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 12% 8%, rgba(38, 240, 167, 0.22), transparent 32%),
+        radial-gradient(circle at 88% 2%, rgba(57, 184, 255, 0.24), transparent 35%),
+        radial-gradient(circle at 50% 95%, rgba(255, 209, 102, 0.12), transparent 36%),
+        linear-gradient(135deg, var(--bg), var(--bg-2));
+      overflow-x: hidden;
+      transition: background 500ms ease, color 250ms ease;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(255,255,255,0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px);
+      background-size: 44px 44px;
+      mask-image: linear-gradient(to bottom, rgba(0,0,0,0.7), transparent 80%);
+      z-index: -1;
+    }
+
+    button,
+    input {
+      font: inherit;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    a {
+      color: inherit;
+    }
+
+    .app-shell {
+      width: min(1180px, calc(100% - 34px));
+      margin: 0 auto;
+      padding: 24px 0 52px;
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 18px;
+      margin-bottom: 34px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 900;
+      letter-spacing: -0.04em;
+      font-size: 1.22rem;
+    }
+
+    .brand-mark {
+      width: 42px;
+      height: 42px;
+      border-radius: 15px;
+      background:
+        radial-gradient(circle at 30% 24%, #fff, transparent 18%),
+        linear-gradient(135deg, var(--accent), var(--accent-2));
+      display: grid;
+      place-items: center;
+      box-shadow: 0 12px 36px rgba(38, 240, 167, 0.24);
+      color: #06131f;
+    }
+
+    .brand-mark svg {
+      width: 24px;
+      height: 24px;
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .pill-button {
+      border: 1px solid var(--line);
+      background: var(--panel);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 10px 14px;
+      backdrop-filter: var(--blur);
+      box-shadow: none;
+      transition: transform 180ms ease, background 180ms ease, border-color 180ms ease;
+    }
+
+    .pill-button:hover,
+    .pill-button.active {
+      transform: translateY(-2px);
+      background: var(--panel-strong);
+      border-color: rgba(38, 240, 167, 0.55);
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 26px;
+      align-items: stretch;
+      margin-bottom: 24px;
+    }
+
+    .hero-card,
+    .score-card,
+    .glass-card {
+      position: relative;
+      border: 1px solid var(--line);
+      background: linear-gradient(145deg, var(--panel-strong), var(--panel));
+      backdrop-filter: var(--blur);
+      box-shadow: var(--shadow);
+      border-radius: var(--radius-xl);
+      overflow: hidden;
+    }
+
+    .hero-card {
+      padding: clamp(28px, 5vw, 54px);
+    }
+
+    .hero-card::after,
+    .score-card::after {
+      content: "";
+      position: absolute;
+      width: 240px;
+      height: 240px;
+      right: -90px;
+      top: -90px;
+      background: radial-gradient(circle, rgba(38, 240, 167, 0.30), transparent 64%);
+      pointer-events: none;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 20px;
+      color: var(--accent);
+      font-weight: 800;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+      font-size: 0.78rem;
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--accent);
+      box-shadow: 0 0 0 0 rgba(38, 240, 167, 0.75);
+      animation: pulse 1.8s infinite;
+    }
+
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(38, 240, 167, 0.55); }
+      75% { box-shadow: 0 0 0 12px rgba(38, 240, 167, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(38, 240, 167, 0); }
+    }
+
+    h1 {
+      margin: 0 0 16px;
+      font-size: clamp(3.1rem, 8vw, 6.8rem);
+      line-height: 0.88;
+      letter-spacing: -0.08em;
+    }
+
+    .hero-gradient {
+      background: linear-gradient(110deg, #fff, var(--accent), var(--accent-2));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .subtitle {
+      max-width: 680px;
+      color: var(--muted);
+      font-size: clamp(1.05rem, 2vw, 1.28rem);
+      line-height: 1.7;
+      margin: 0 0 28px;
+    }
+
+    .search-card {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 10px;
+      padding: 10px;
+      border: 1px solid var(--line);
+      background: rgba(0, 0, 0, 0.16);
+      border-radius: 999px;
+    }
+
+    body.light .search-card {
+      background: rgba(255, 255, 255, 0.72);
+    }
+
+    .city-input {
+      min-width: 0;
+      border: 0;
+      outline: 0;
+      color: var(--text);
+      background: transparent;
+      padding: 0 10px 0 16px;
+    }
+
+    .city-input::placeholder {
+      color: color-mix(in srgb, var(--muted), transparent 12%);
+    }
+
+    .primary-button {
+      border: 0;
+      color: #06131f;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      font-weight: 900;
+      border-radius: 999px;
+      padding: 13px 18px;
+      box-shadow: 0 14px 30px rgba(38, 240, 167, 0.22);
+      transition: transform 180ms ease, filter 180ms ease;
+    }
+
+    .primary-button:hover {
+      transform: translateY(-2px) scale(1.02);
+      filter: brightness(1.05);
+    }
+
+    .secondary-button {
+      border: 1px solid var(--line);
+      color: var(--text);
+      background: var(--panel);
+      font-weight: 800;
+      border-radius: 999px;
+      padding: 13px 15px;
+      transition: transform 180ms ease, background 180ms ease;
+    }
+
+    .secondary-button:hover {
+      transform: translateY(-2px);
+      background: var(--panel-strong);
+    }
+
+    .hero-mini-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 20px;
+    }
+
+    .mini-stat {
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.065);
+      border-radius: 18px;
+      padding: 14px;
+    }
+
+    .mini-label {
+      color: var(--muted);
+      font-size: 0.78rem;
+      margin-bottom: 6px;
+    }
+
+    .mini-value {
+      font-weight: 900;
+      letter-spacing: -0.04em;
+      font-size: 1.1rem;
+    }
+
+    .score-card {
+      padding: 26px;
+      display: grid;
+      align-content: center;
+      min-height: 480px;
+    }
+
+    .score-topline {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: flex-start;
+      position: relative;
+      z-index: 1;
+    }
+
+    .location-title {
+      font-size: 1.28rem;
+      font-weight: 900;
+      letter-spacing: -0.04em;
+      margin: 0;
+    }
+
+    .updated {
+      color: var(--muted);
+      font-size: 0.88rem;
+      margin-top: 4px;
+    }
+
+    .status-chip {
+      border: 1px solid color-mix(in srgb, var(--score-color), transparent 45%);
+      background: color-mix(in srgb, var(--score-color), transparent 82%);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 8px 11px;
+      font-weight: 850;
+      white-space: nowrap;
+      font-size: 0.88rem;
+    }
+
+    .gauge-wrap {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      place-items: center;
+      margin: 18px auto 16px;
+      width: min(330px, 78vw);
+      aspect-ratio: 1;
+    }
+
+    .gauge {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at 50% 50%, var(--bg) 0 56%, transparent 57%),
+        conic-gradient(var(--score-color) calc(var(--score) * 1%), rgba(255, 255, 255, 0.10) 0);
+      display: grid;
+      place-items: center;
+      box-shadow:
+        inset 0 0 45px rgba(255, 255, 255, 0.05),
+        0 24px 70px rgba(0,0,0,0.26);
+      transition: background 550ms ease;
+    }
+
+    .gauge-inner {
+      text-align: center;
+    }
+
+    .score-number {
+      display: block;
+      font-size: clamp(4.2rem, 10vw, 6.6rem);
+      font-weight: 950;
+      line-height: 0.9;
+      letter-spacing: -0.08em;
+    }
+
+    .score-label {
+      color: var(--muted);
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      font-size: 0.76rem;
+    }
+
+    .recommendation {
+      position: relative;
+      z-index: 1;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      padding: 17px;
+      background: rgba(255, 255, 255, 0.075);
+      display: grid;
+      gap: 5px;
+    }
+
+    .recommendation strong {
+      font-size: 1.05rem;
+      letter-spacing: -0.02em;
+    }
+
+    .recommendation span {
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .section-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 24px;
+      margin-top: 24px;
+      align-items: start;
+    }
+
+    .glass-card {
+      padding: 24px;
+    }
+
+    .section-title {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+
+    .section-title h2 {
+      margin: 0;
+      font-size: clamp(1.35rem, 3vw, 2.05rem);
+      letter-spacing: -0.06em;
+    }
+
+    .section-title p {
+      color: var(--muted);
+      margin: 6px 0 0;
+      line-height: 1.55;
+    }
+
+    .direction-panel {
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      gap: 22px;
+      align-items: center;
+    }
+
+    .compass {
+      position: relative;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      border: 1px solid var(--line);
+      background:
+        radial-gradient(circle at center, rgba(255,255,255,0.1), rgba(255,255,255,0.03)),
+        conic-gradient(from 0deg, rgba(255,255,255,0.08), transparent, rgba(255,255,255,0.08));
+      display: grid;
+      place-items: center;
+      box-shadow: inset 0 0 34px rgba(0,0,0,0.18);
+    }
+
+    .compass::before,
+    .compass::after {
+      content: "";
+      position: absolute;
+      background: var(--line);
+    }
+
+    .compass::before {
+      width: 1px;
+      height: 80%;
+    }
+
+    .compass::after {
+      height: 1px;
+      width: 80%;
+    }
+
+    .compass-label {
+      position: absolute;
+      font-weight: 900;
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+
+    .north { top: 10px; left: 50%; transform: translateX(-50%); }
+    .east { right: 13px; top: 50%; transform: translateY(-50%); }
+    .south { bottom: 10px; left: 50%; transform: translateX(-50%); }
+    .west { left: 13px; top: 50%; transform: translateY(-50%); }
+
+    .arrow {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 6px;
+      height: 58%;
+      transform-origin: 50% 50%;
+      transform: translate(-50%, -50%) rotate(var(--runway-deg));
+      border-radius: 999px;
+      background: linear-gradient(to top, var(--accent-2), var(--accent));
+      box-shadow: 0 0 28px color-mix(in srgb, var(--accent), transparent 42%);
+      z-index: 2;
+    }
+
+    .arrow::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: -8px;
+      transform: translateX(-50%);
+      width: 0;
+      height: 0;
+      border-left: 10px solid transparent;
+      border-right: 10px solid transparent;
+      border-bottom: 18px solid var(--accent);
+    }
+
+    .compass-center {
+      width: 62px;
+      height: 62px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      z-index: 3;
+      border: 1px solid var(--line);
+      background: rgba(0,0,0,0.24);
+      font-weight: 950;
+      letter-spacing: -0.06em;
+    }
+
+    body.light .compass-center {
+      background: rgba(255,255,255,0.75);
+    }
+
+    .control-stack {
+      display: grid;
+      gap: 16px;
+    }
+
+    .field-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+      color: var(--muted);
+      font-weight: 800;
+      font-size: 0.88rem;
+      margin-bottom: 8px;
+    }
+
+    .field-label output {
+      color: var(--text);
+      font-weight: 950;
+      letter-spacing: -0.02em;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .preset {
+      border: 1px solid var(--line);
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.06);
+      border-radius: 999px;
+      padding: 8px 11px;
+      font-weight: 850;
+      transition: transform 160ms ease, border-color 160ms ease, background 160ms ease;
+    }
+
+    .preset:hover,
+    .preset.active {
+      transform: translateY(-2px);
+      border-color: color-mix(in srgb, var(--accent), transparent 35%);
+      background: color-mix(in srgb, var(--accent), transparent 84%);
+    }
+
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 24px;
+    }
+
+    .metric-card {
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.065);
+      border-radius: 22px;
+      padding: 18px;
+      min-height: 158px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: transform 180ms ease, background 180ms ease, border-color 180ms ease;
+    }
+
+    .metric-card:hover {
+      transform: translateY(-5px);
+      background: rgba(255, 255, 255, 0.10);
+      border-color: color-mix(in srgb, var(--accent-2), transparent 45%);
+    }
+
+    .metric-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 15px;
+      display: grid;
+      place-items: center;
+      background: color-mix(in srgb, var(--accent), transparent 86%);
+      border: 1px solid var(--line);
+      margin-bottom: 16px;
+      font-size: 1.25rem;
+    }
+
+    .metric-title {
+      color: var(--muted);
+      font-weight: 800;
+      font-size: 0.88rem;
+      margin-bottom: 5px;
+    }
+
+    .metric-value {
+      font-size: 1.45rem;
+      font-weight: 950;
+      letter-spacing: -0.05em;
+    }
+
+    .impact {
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    .forecast-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .forecast-card {
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      padding: 18px;
+      background: rgba(255,255,255,0.065);
+      min-height: 210px;
+      transition: transform 180ms ease, border-color 180ms ease, background 180ms ease;
+    }
+
+    .forecast-card.best {
+      border-color: color-mix(in srgb, var(--accent), transparent 32%);
+      background: color-mix(in srgb, var(--accent), transparent 88%);
+    }
+
+    .forecast-card:hover {
+      transform: translateY(-5px);
+      background: rgba(255,255,255,0.10);
+    }
+
+    .forecast-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .forecast-name {
+      font-weight: 950;
+      letter-spacing: -0.04em;
+    }
+
+    .best-tag {
+      color: #06131f;
+      background: var(--accent);
+      border-radius: 999px;
+      padding: 5px 8px;
+      font-weight: 950;
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .forecast-score {
+      font-size: 3.2rem;
+      font-weight: 950;
+      letter-spacing: -0.08em;
+      margin: 0 0 6px;
+    }
+
+    .forecast-note {
+      color: var(--muted);
+      line-height: 1.48;
+      margin: 0;
+      font-size: 0.92rem;
+    }
+
+    .prefs-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .pref-card {
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      padding: 18px;
+      background: rgba(255,255,255,0.06);
+    }
+
+    .toggle-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-top: 12px;
+    }
+
+    .switch {
+      position: relative;
+      width: 58px;
+      height: 32px;
+      flex: 0 0 auto;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .slider {
+      position: absolute;
+      inset: 0;
+      background: rgba(255,255,255,0.16);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      transition: 180ms ease;
+    }
+
+    .slider::before {
+      content: "";
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      left: 4px;
+      top: 3px;
+      border-radius: 50%;
+      background: var(--text);
+      transition: 180ms ease;
+    }
+
+    .switch input:checked + .slider {
+      background: color-mix(in srgb, var(--accent), transparent 55%);
+    }
+
+    .switch input:checked + .slider::before {
+      transform: translateX(26px);
+      background: var(--accent);
+    }
+
+    .details-card {
+      margin-top: 24px;
+    }
+
+    details {
+      border: 1px solid var(--line);
+      background: rgba(255,255,255,0.06);
+      border-radius: 22px;
+      overflow: hidden;
+    }
+
+    summary {
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      padding: 18px;
+      cursor: pointer;
+      font-weight: 950;
+      letter-spacing: -0.03em;
+    }
+
+    summary::-webkit-details-marker {
+      display: none;
+    }
+
+    summary::after {
+      content: "+";
+      width: 28px;
+      height: 28px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--line);
+      border-radius: 50%;
+      color: var(--accent);
+    }
+
+    details[open] summary::after {
+      content: "−";
+    }
+
+    .explain-body {
+      padding: 0 18px 18px;
+      color: var(--muted);
+      line-height: 1.65;
+    }
+
+    .formula-list {
+      display: grid;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .formula-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      border-top: 1px solid var(--line);
+      padding-top: 10px;
+    }
+
+    .formula-row strong {
+      color: var(--text);
+    }
+
+    .footer {
+      margin-top: 26px;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.55;
+      font-size: 0.92rem;
+    }
+
+    .footer a {
+      color: var(--accent);
+      font-weight: 900;
+      text-decoration: none;
+    }
+
+    .error {
+      display: none;
+      margin-top: 16px;
+      border: 1px solid rgba(255, 89, 119, 0.36);
+      background: rgba(255, 89, 119, 0.12);
+      color: var(--text);
+      border-radius: 18px;
+      padding: 13px 15px;
+      line-height: 1.5;
+    }
+
+    .loading .primary-button {
+      pointer-events: none;
+      filter: grayscale(0.25);
+    }
+
+    .skeleton {
+      position: relative;
+      overflow: hidden;
+    }
+
+    .skeleton::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.14), transparent);
+      transform: translateX(-100%);
+      animation: shimmer 1.2s infinite;
+      pointer-events: none;
+    }
+
+    @keyframes shimmer {
+      to { transform: translateX(100%); }
+    }
+
+    @media (max-width: 940px) {
+      .hero,
+      .section-grid,
+      .direction-panel {
+        grid-template-columns: 1fr;
+      }
+
+      .score-card {
+        min-height: unset;
+      }
+
+      .metric-grid,
+      .forecast-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 640px) {
+      .app-shell {
+        width: min(100% - 22px, 1180px);
+        padding-top: 14px;
+      }
+
+      .topbar {
+        align-items: flex-start;
+      }
+
+      .search-card {
+        grid-template-columns: 1fr;
+        border-radius: 24px;
+      }
+
+      .city-input {
+        min-height: 46px;
+      }
+
+      .hero-mini-grid,
+      .metric-grid,
+      .forecast-grid,
+      .prefs-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .hero-card,
+      .score-card,
+      .glass-card {
+        border-radius: 24px;
+      }
+
+      .compass {
+        width: min(220px, 100%);
+        justify-self: center;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand" aria-label="VaultCast home">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 20c4-9 8-14 16-16" />
+            <path d="M8 20h10" />
+            <path d="M16 4l4 0l0 4" />
+          </svg>
+        </div>
+        <span>VaultCast</span>
+      </div>
+      <nav class="nav-actions" aria-label="Page actions">
+        <button class="pill-button" id="sampleBtn" type="button">Load demo</button>
+        <button class="pill-button" id="themeBtn" type="button">Light mode</button>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="main-title">
+        <div class="hero-card">
+          <div class="eyebrow"><span class="pulse-dot"></span> Live pole vault weather dashboard</div>
+          <h1 id="main-title">Is today a <span class="hero-gradient">good day</span> to jump?</h1>
+          <p class="subtitle">
+            Enter a city, set the direction your runway points toward the pit, and VaultCast scores the session using live weather, wind components, and your own training preferences.
+          </p>
+
+          <form class="search-card" id="searchForm">
+            <label class="sr-only" for="cityInput">City or zip code</label>
+            <input class="city-input" id="cityInput" type="text" autocomplete="address-level2" placeholder="Try St. Louis, MO or 63130" value="St. Louis" />
+            <button class="secondary-button" id="geoBtn" type="button">Use my location</button>
+            <button class="primary-button" type="submit">Check conditions</button>
+          </form>
+          <div class="error" id="errorBox" role="alert"></div>
+
+          <div class="hero-mini-grid" aria-label="Project highlights">
+            <div class="mini-stat">
+              <div class="mini-label">API</div>
+              <div class="mini-value">Open-Meteo</div>
+            </div>
+            <div class="mini-stat">
+              <div class="mini-label">Custom logic</div>
+              <div class="mini-value">Vault Score</div>
+            </div>
+            <div class="mini-stat">
+              <div class="mini-label">Interactivity</div>
+              <div class="mini-value">Sliders + compass</div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="score-card" aria-label="Current Vault Score">
+          <div class="score-topline">
+            <div>
+              <p class="location-title" id="locationTitle">St. Louis, Missouri</p>
+              <p class="updated" id="updatedText">Ready for a live forecast</p>
+            </div>
+            <div class="status-chip" id="statusChip">Demo mode</div>
+          </div>
+
+          <div class="gauge-wrap" aria-live="polite">
+            <div class="gauge" id="gauge" style="--score: 84;">
+              <div class="gauge-inner">
+                <span class="score-number" id="scoreNumber">84</span>
+                <span class="score-label">Vault Score</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="recommendation">
+            <strong id="recommendationTitle">Solid day for jumping</strong>
+            <span id="recommendationText">A good training window, but check the wind angle before going to full approach.</span>
+          </div>
+        </aside>
+      </section>
+
+      <section class="glass-card" aria-labelledby="setup-title">
+        <div class="section-title">
+          <div>
+            <h2 id="setup-title">Runway setup</h2>
+            <p>Tell VaultCast which direction you run toward the pit. Wind is graded as tailwind, headwind, or crosswind instead of just “mph.”</p>
+          </div>
+        </div>
+
+        <div class="direction-panel">
+          <div class="compass" aria-label="Runway direction compass" style="--runway-deg: 90deg;">
+            <span class="compass-label north">N</span>
+            <span class="compass-label east">E</span>
+            <span class="compass-label south">S</span>
+            <span class="compass-label west">W</span>
+            <div class="arrow" id="runwayArrow"></div>
+            <div class="compass-center" id="directionBadge">90°</div>
+          </div>
+
+          <div class="control-stack">
+            <div>
+              <div class="field-label">
+                <label for="directionRange">Pit direction</label>
+                <output id="directionOutput">East / 90°</output>
+              </div>
+              <input type="range" id="directionRange" min="0" max="359" value="90" />
+            </div>
+            <div class="preset-row" aria-label="Quick runway direction presets">
+              <button class="preset" type="button" data-deg="0">North</button>
+              <button class="preset active" type="button" data-deg="90">East</button>
+              <button class="preset" type="button" data-deg="180">South</button>
+              <button class="preset" type="button" data-deg="270">West</button>
+              <button class="preset" type="button" data-deg="45">NE</button>
+              <button class="preset" type="button" data-deg="135">SE</button>
+              <button class="preset" type="button" data-deg="225">SW</button>
+              <button class="preset" type="button" data-deg="315">NW</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="metric-grid" aria-label="Condition breakdown">
+        <article class="metric-card">
+          <div>
+            <div class="metric-icon">↗</div>
+            <div class="metric-title">Wind component</div>
+            <div class="metric-value" id="windValue">+4.0 mph</div>
+          </div>
+          <div class="impact" id="windImpact">Light tailwind, −0</div>
+        </article>
+        <article class="metric-card">
+          <div>
+            <div class="metric-icon">°F</div>
+            <div class="metric-title">Temperature</div>
+            <div class="metric-value" id="tempValue">72°F</div>
+          </div>
+          <div class="impact" id="tempImpact">Near preferred, −0</div>
+        </article>
+        <article class="metric-card">
+          <div>
+            <div class="metric-icon">%</div>
+            <div class="metric-title">Humidity</div>
+            <div class="metric-value" id="humidityValue">55%</div>
+          </div>
+          <div class="impact" id="humidityImpact">Comfortable, −0</div>
+        </article>
+        <article class="metric-card">
+          <div>
+            <div class="metric-icon">☔</div>
+            <div class="metric-title">Rain risk</div>
+            <div class="metric-value" id="rainValue">12%</div>
+          </div>
+          <div class="impact" id="rainImpact">Dry enough, −0</div>
+        </article>
+      </section>
+
+      <section class="section-grid">
+        <div class="glass-card" aria-labelledby="forecast-title">
+          <div class="section-title">
+            <div>
+              <h2 id="forecast-title">Best practice window</h2>
+              <p>Compare now, later today, and tomorrow using the same runway and athlete settings.</p>
+            </div>
+          </div>
+          <div class="forecast-grid" id="forecastGrid"></div>
+        </div>
+
+        <div class="glass-card" aria-labelledby="prefs-title">
+          <div class="section-title">
+            <div>
+              <h2 id="prefs-title">Athlete preferences</h2>
+              <p>Move these and the score updates instantly. This makes the app feel personal instead of just reporting weather.</p>
+            </div>
+          </div>
+
+          <div class="prefs-grid">
+            <div class="pref-card">
+              <div class="field-label">
+                <label for="tempRange">Preferred temp</label>
+                <output id="tempOutput">72°F</output>
+              </div>
+              <input type="range" id="tempRange" min="45" max="95" value="72" />
+            </div>
+
+            <div class="pref-card">
+              <div class="field-label">
+                <label for="windRange">Wind tolerance</label>
+                <output id="windOutput">Medium</output>
+              </div>
+              <input type="range" id="windRange" min="1" max="3" value="2" />
+            </div>
+
+            <div class="pref-card">
+              <div class="field-label">
+                <span>Rain sensitivity</span>
+                <output id="rainOutput">Strict</output>
+              </div>
+              <div class="toggle-line">
+                <span class="impact">Penalize wet runways harder</span>
+                <label class="switch" aria-label="Toggle rain sensitivity">
+                  <input type="checkbox" id="rainToggle" checked />
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="pref-card">
+              <div class="field-label">
+                <span>Session mode</span>
+                <output id="modeOutput">Practice</output>
+              </div>
+              <div class="preset-row" id="modeRow">
+                <button class="preset active" type="button" data-mode="practice">Practice</button>
+                <button class="preset" type="button" data-mode="meet">Meet</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="glass-card details-card" aria-labelledby="about-title">
+        <div class="section-title">
+          <div>
+            <h2 id="about-title">How the score works</h2>
+            <p>Simple enough to explain in class, custom enough to show real effort.</p>
+          </div>
+        </div>
+
+        <details open>
+          <summary>Vault Score breakdown</summary>
+          <div class="explain-body">
+            VaultCast starts at 100 and subtracts penalties for bad jumping conditions. Wind gets special treatment: the app converts weather API wind direction into a wind vector and compares it to your runway direction.
+            <div class="formula-list" id="formulaList"></div>
+          </div>
+        </details>
+      </section>
+    </main>
+
+    <footer class="footer">
+      Built as a web development final project concept. Weather and geocoding data by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>. Website created by a fellow vaulter, made to help others gauge the best times to jump throughout the week. Hope you enjoy!
+    </footer>
+  </div>
+
+  <script>
+    const state = {
+      place: "St. Louis, Missouri",
+      latitude: 38.627,
+      longitude: -90.1994,
+      timezone: "America/Chicago",
+      runwayDeg: 90,
+      preferredTemp: 72,
+      windTolerance: 2,
+      rainStrict: true,
+      mode: "practice",
+      weather: null,
+      windows: []
+    };
+
+    const demoWindows = [
+      {
+        name: "Now",
+        time: new Date().toISOString(),
+        temperature: 72,
+        humidity: 55,
+        rain: 12,
+        windSpeed: 8,
+        windDirection: 270,
+        weatherCode: 2
+      },
+      {
+        name: "+3 hours",
+        time: new Date(Date.now() + 3 * 3600 * 1000).toISOString(),
+        temperature: 76,
+        humidity: 61,
+        rain: 18,
+        windSpeed: 11,
+        windDirection: 250,
+        weatherCode: 3
+      },
+      {
+        name: "Tomorrow",
+        time: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+        temperature: 69,
+        humidity: 68,
+        rain: 34,
+        windSpeed: 13,
+        windDirection: 110,
+        weatherCode: 61
+      }
+    ];
+
+    const els = {
+      body: document.body,
+      form: document.querySelector("#searchForm"),
+      cityInput: document.querySelector("#cityInput"),
+      geoBtn: document.querySelector("#geoBtn"),
+      sampleBtn: document.querySelector("#sampleBtn"),
+      themeBtn: document.querySelector("#themeBtn"),
+      errorBox: document.querySelector("#errorBox"),
+      locationTitle: document.querySelector("#locationTitle"),
+      updatedText: document.querySelector("#updatedText"),
+      statusChip: document.querySelector("#statusChip"),
+      gauge: document.querySelector("#gauge"),
+      scoreNumber: document.querySelector("#scoreNumber"),
+      recommendationTitle: document.querySelector("#recommendationTitle"),
+      recommendationText: document.querySelector("#recommendationText"),
+      windValue: document.querySelector("#windValue"),
+      windImpact: document.querySelector("#windImpact"),
+      tempValue: document.querySelector("#tempValue"),
+      tempImpact: document.querySelector("#tempImpact"),
+      humidityValue: document.querySelector("#humidityValue"),
+      humidityImpact: document.querySelector("#humidityImpact"),
+      rainValue: document.querySelector("#rainValue"),
+      rainImpact: document.querySelector("#rainImpact"),
+      forecastGrid: document.querySelector("#forecastGrid"),
+      directionRange: document.querySelector("#directionRange"),
+      directionOutput: document.querySelector("#directionOutput"),
+      directionBadge: document.querySelector("#directionBadge"),
+      compass: document.querySelector(".compass"),
+      tempRange: document.querySelector("#tempRange"),
+      tempOutput: document.querySelector("#tempOutput"),
+      windRange: document.querySelector("#windRange"),
+      windOutput: document.querySelector("#windOutput"),
+      rainToggle: document.querySelector("#rainToggle"),
+      rainOutput: document.querySelector("#rainOutput"),
+      modeRow: document.querySelector("#modeRow"),
+      modeOutput: document.querySelector("#modeOutput"),
+      formulaList: document.querySelector("#formulaList")
+    };
+
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    function round(value, places = 0) {
+      const factor = 10 ** places;
+      return Math.round(value * factor) / factor;
+    }
+
+    function degToCompass(deg) {
+      const dirs = ["North", "NE", "East", "SE", "South", "SW", "West", "NW"];
+      return dirs[Math.round(deg / 45) % 8];
+    }
+
+    function shortestAngle(a, b) {
+      return ((a - b + 540) % 360) - 180;
+    }
+
+    function weatherDescription(code) {
+      const map = {
+        0: "Clear sky",
+        1: "Mostly clear",
+        2: "Partly cloudy",
+        3: "Overcast",
+        45: "Fog",
+        48: "Rime fog",
+        51: "Light drizzle",
+        53: "Drizzle",
+        55: "Heavy drizzle",
+        61: "Light rain",
+        63: "Rain",
+        65: "Heavy rain",
+        71: "Light snow",
+        73: "Snow",
+        75: "Heavy snow",
+        80: "Rain showers",
+        81: "Rain showers",
+        82: "Heavy showers",
+        95: "Thunderstorm"
+      };
+      return map[code] || "Mixed conditions";
+    }
+
+    function windComponents(windSpeed, windFromDeg, runwayDeg) {
+      const windToDeg = (windFromDeg + 180) % 360;
+      const diff = shortestAngle(windToDeg, runwayDeg);
+      const radians = diff * Math.PI / 180;
+      const tail = windSpeed * Math.cos(radians);
+      const cross = Math.abs(windSpeed * Math.sin(radians));
+      return {
+        tailwind: tail,
+        crosswind: cross,
+        windToDeg,
+        diff
+      };
+    }
+
+    function getWindPenalty(tailwind, crosswind, tolerance, mode) {
+      const toleranceOffset = tolerance === 1 ? 0 : tolerance === 2 ? 4 : 8;
+      const modeBoost = mode === "meet" ? 5 : 0;
+      let penalty = 0;
+      let label = "Calm / neutral";
+
+      if (tailwind >= 0) {
+        if (tailwind <= 6 + toleranceOffset) penalty += 0;
+        else if (tailwind <= 12 + toleranceOffset) penalty += 5 + modeBoost;
+        else penalty += 13 + modeBoost;
+        label = tailwind < 2 ? "Mostly neutral" : "Tailwind help";
+      } else {
+        const headwind = Math.abs(tailwind);
+        if (headwind <= 4 + toleranceOffset * 0.45) penalty += 4;
+        else if (headwind <= 9 + toleranceOffset * 0.55) penalty += 14 + modeBoost;
+        else penalty += 28 + modeBoost;
+        label = "Headwind penalty";
+      }
+
+      if (crosswind > 5 + toleranceOffset * 0.5) penalty += 7;
+      if (crosswind > 10 + toleranceOffset * 0.5) penalty += 10;
+
+      return { penalty: Math.round(penalty), label };
+    }
+
+    function tempPenalty(temp, preferred, mode) {
+      const diff = Math.abs(temp - preferred);
+      const meetBoost = mode === "meet" ? 3 : 0;
+      if (diff <= 8) return { penalty: 0, label: "Near preferred" };
+      if (diff <= 16) return { penalty: 7 + meetBoost, label: "Manageable" };
+      if (diff <= 26) return { penalty: 17 + meetBoost, label: "Noticeable" };
+      return { penalty: 30 + meetBoost, label: "Rough temperature" };
+    }
+
+    function humidityPenalty(humidity) {
+      if (humidity < 60) return { penalty: 0, label: "Comfortable" };
+      if (humidity <= 75) return { penalty: 5, label: "A little sticky" };
+      if (humidity <= 85) return { penalty: 10, label: "Heavy air" };
+      return { penalty: 18, label: "Very humid" };
+    }
+
+    function rainPenalty(rain, strict) {
+      const multiplier = strict ? 1.2 : 0.75;
+      let base = 0;
+      let label = "Dry enough";
+      if (rain > 20 && rain <= 40) { base = 8; label = "Watch the runway"; }
+      else if (rain > 40 && rain <= 60) { base = 18; label = "Risky grip"; }
+      else if (rain > 60) { base = 35; label = "Wet runway risk"; }
+      return { penalty: Math.round(base * multiplier), label };
+    }
+
+    function scoreWindow(window) {
+      const components = windComponents(window.windSpeed, window.windDirection, state.runwayDeg);
+      const wind = getWindPenalty(components.tailwind, components.crosswind, state.windTolerance, state.mode);
+      const temp = tempPenalty(window.temperature, state.preferredTemp, state.mode);
+      const humid = humidityPenalty(window.humidity);
+      const rain = rainPenalty(window.rain, state.rainStrict);
+      const totalPenalty = wind.penalty + temp.penalty + humid.penalty + rain.penalty;
+      const score = clamp(100 - totalPenalty, 0, 100);
+      const rec = recommendationFor(score, components, window);
+
+      return {
+        ...window,
+        components,
+        penalties: { wind, temp, humid, rain, totalPenalty },
+        score,
+        rec
+      };
+    }
+
+    function recommendationFor(score, components, window) {
+      if (score >= 88) {
+        return {
+          title: "Great day for full approach",
+          text: "Conditions are clean enough to push runway rhythm and take real jumps. Keep normal warmup progressions."
+        };
+      }
+      if (score >= 74) {
+        return {
+          title: "Solid day for jumping",
+          text: components.tailwind < -5
+            ? "Good enough to practice, but the headwind means approach consistency matters more than PR bars."
+            : "A good training window. Watch the details, but full jumps are reasonable."
+        };
+      }
+      if (score >= 55) {
+        return {
+          title: "Better for drills / short run",
+          text: "You can still get useful work in, but this is probably a technique day instead of a max approach day."
+        };
+      }
+      return {
+        title: "Not ideal for vaulting",
+        text: window.rain > 50
+          ? "Rain risk is high enough that runway grip becomes the main concern. Consider indoor work."
+          : "Conditions are fighting you. Treat this as a drill, lift, or recovery day."
+      };
+    }
+
+    function scoreColor(score) {
+      if (score >= 85) return "#26f0a7";
+      if (score >= 70) return "#a7f34b";
+      if (score >= 50) return "#ffd166";
+      return "#ff5977";
+    }
+
+    function animateScore(nextScore) {
+      const current = Number(els.scoreNumber.textContent) || 0;
+      const start = performance.now();
+      const duration = 650;
+      function frame(now) {
+        const progress = clamp((now - start) / duration, 0, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const value = Math.round(current + (nextScore - current) * eased);
+        els.scoreNumber.textContent = value;
+        els.gauge.style.setProperty("--score", value);
+        if (progress < 1) requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    }
+
+    function setError(message = "") {
+      els.errorBox.style.display = message ? "block" : "none";
+      els.errorBox.textContent = message;
+    }
+
+    function setLoading(isLoading) {
+      document.body.classList.toggle("loading", isLoading);
+      document.querySelectorAll(".score-card, .metric-card, .forecast-card").forEach(el => {
+        el.classList.toggle("skeleton", isLoading);
+      });
+    }
+
+    function render() {
+      const scored = state.windows.map(scoreWindow);
+      const current = scored[0];
+      if (!current) return;
+
+      const color = scoreColor(current.score);
+      document.documentElement.style.setProperty("--score-color", color);
+      document.documentElement.style.setProperty("--runway-deg", `${state.runwayDeg}deg`);
+      els.compass.style.setProperty("--runway-deg", `${state.runwayDeg}deg`);
+
+      els.locationTitle.textContent = state.place;
+      els.statusChip.textContent = current.score >= 85 ? "Send it" : current.score >= 70 ? "Good window" : current.score >= 50 ? "Drill day" : "Be careful";
+      els.updatedText.textContent = state.weather ? `Updated from live forecast • ${formatTime(current.time)}` : "Demo values loaded";
+
+      animateScore(current.score);
+      els.recommendationTitle.textContent = current.rec.title;
+      els.recommendationText.textContent = current.rec.text;
+
+      const tail = current.components.tailwind;
+      const cross = current.components.crosswind;
+      const windPrefix = tail >= 0 ? "+" : "−";
+      els.windValue.textContent = `${windPrefix}${Math.abs(tail).toFixed(1)} mph`;
+      els.windImpact.textContent = `${current.penalties.wind.label}; crosswind ${cross.toFixed(1)} mph, −${current.penalties.wind.penalty}`;
+      els.tempValue.textContent = `${Math.round(current.temperature)}°F`;
+      els.tempImpact.textContent = `${current.penalties.temp.label}, −${current.penalties.temp.penalty}`;
+      els.humidityValue.textContent = `${Math.round(current.humidity)}%`;
+      els.humidityImpact.textContent = `${current.penalties.humid.label}, −${current.penalties.humid.penalty}`;
+      els.rainValue.textContent = `${Math.round(current.rain)}%`;
+      els.rainImpact.textContent = `${current.penalties.rain.label}, −${current.penalties.rain.penalty}`;
+
+      renderForecast(scored);
+      renderFormula(current);
+      renderControls();
+      savePreferences();
+    }
+
+    function renderForecast(scored) {
+      const bestScore = Math.max(...scored.map(item => item.score));
+      els.forecastGrid.innerHTML = scored.map(item => {
+        const isBest = item.score === bestScore;
+        const tailLabel = item.components.tailwind >= 0 ? "tail" : "head";
+        return `
+          <article class="forecast-card ${isBest ? "best" : ""}">
+            <div class="forecast-top">
+              <div>
+                <div class="forecast-name">${item.name}</div>
+                <div class="updated">${formatTime(item.time)}</div>
+              </div>
+              ${isBest ? `<span class="best-tag">Best</span>` : ""}
+            </div>
+            <div class="forecast-score" style="color:${scoreColor(item.score)}">${item.score}</div>
+            <p class="forecast-note">
+              ${Math.round(item.temperature)}°F, ${Math.round(item.rain)}% rain, ${Math.abs(item.components.tailwind).toFixed(1)} mph ${tailLabel}wind. ${weatherDescription(item.weatherCode)}.
+            </p>
+          </article>
+        `;
+      }).join("");
+    }
+
+    function renderFormula(current) {
+      els.formulaList.innerHTML = `
+        <div class="formula-row"><span>Wind</span><strong>−${current.penalties.wind.penalty}</strong></div>
+        <div class="formula-row"><span>Temperature</span><strong>−${current.penalties.temp.penalty}</strong></div>
+        <div class="formula-row"><span>Humidity</span><strong>−${current.penalties.humid.penalty}</strong></div>
+        <div class="formula-row"><span>Rain risk</span><strong>−${current.penalties.rain.penalty}</strong></div>
+        <div class="formula-row"><span>Total</span><strong>100 − ${current.penalties.totalPenalty} = ${current.score}</strong></div>
+      `;
+    }
+
+    function renderControls() {
+      els.directionRange.value = state.runwayDeg;
+      els.directionOutput.value = `${degToCompass(state.runwayDeg)} / ${state.runwayDeg}°`;
+      els.directionBadge.textContent = `${state.runwayDeg}°`;
+      els.tempRange.value = state.preferredTemp;
+      els.tempOutput.value = `${state.preferredTemp}°F`;
+      els.windRange.value = state.windTolerance;
+      els.windOutput.value = state.windTolerance === 1 ? "Low" : state.windTolerance === 2 ? "Medium" : "High";
+      els.rainToggle.checked = state.rainStrict;
+      els.rainOutput.value = state.rainStrict ? "Strict" : "Relaxed";
+      els.modeOutput.value = state.mode === "meet" ? "Meet" : "Practice";
+
+      document.querySelectorAll(".preset[data-deg]").forEach(btn => {
+        btn.classList.toggle("active", Number(btn.dataset.deg) === state.runwayDeg);
+      });
+      document.querySelectorAll(".preset[data-mode]").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.mode === state.mode);
+      });
+    }
+
+    function formatTime(time) {
+      try {
+        return new Intl.DateTimeFormat([], { weekday: "short", hour: "numeric", minute: "2-digit" }).format(new Date(time));
+      } catch {
+        return "Soon";
+      }
+    }
+
+    function getNearestIndex(times, targetDate) {
+      let best = 0;
+      let bestDiff = Infinity;
+      times.forEach((time, index) => {
+        const diff = Math.abs(new Date(time) - targetDate);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          best = index;
+        }
+      });
+      return best;
+    }
+
+    function windowFromHourly(hourly, index, name) {
+      return {
+        name,
+        time: hourly.time[index],
+        temperature: hourly.temperature_2m[index],
+        humidity: hourly.relative_humidity_2m[index],
+        rain: hourly.precipitation_probability[index] ?? 0,
+        windSpeed: hourly.wind_speed_10m[index],
+        windDirection: hourly.wind_direction_10m[index],
+        weatherCode: hourly.weather_code[index]
+      };
+    }
+
+    async function searchCity(city) {
+      const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=en&format=json`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("Could not search that location.");
+      const data = await res.json();
+      if (!data.results || !data.results.length) throw new Error("No matching city found. Try adding a state, like St. Louis, MO.");
+      const hit = data.results[0];
+      return {
+        latitude: hit.latitude,
+        longitude: hit.longitude,
+        timezone: hit.timezone || "auto",
+        place: [hit.name, hit.admin1, hit.country_code].filter(Boolean).join(", ")
+      };
+    }
+
+    async function reverseLabel(latitude, longitude) {
+      return `${round(latitude, 2)}, ${round(longitude, 2)}`;
+    }
+
+    async function fetchWeather(latitude, longitude, timezone = "auto") {
+      const params = new URLSearchParams({
+        latitude,
+        longitude,
+        timezone,
+        forecast_days: "3",
+        temperature_unit: "fahrenheit",
+        wind_speed_unit: "mph",
+        current: "temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m",
+        hourly: "temperature_2m,relative_humidity_2m,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m"
+      });
+      const url = `https://api.open-meteo.com/v1/forecast?${params.toString()}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("Weather API request failed. Try again in a minute.");
+      return res.json();
+    }
+
+    function makeWindowsFromForecast(data) {
+      const hourly = data.hourly;
+      const now = new Date();
+      const nowIndex = getNearestIndex(hourly.time, now);
+      const plus3Index = getNearestIndex(hourly.time, new Date(now.getTime() + 3 * 3600 * 1000));
+      const tomorrowIndex = getNearestIndex(hourly.time, new Date(now.getTime() + 24 * 3600 * 1000));
+      return [
+        windowFromHourly(hourly, nowIndex, "Now"),
+        windowFromHourly(hourly, plus3Index, "+3 hours"),
+        windowFromHourly(hourly, tomorrowIndex, "Tomorrow")
+      ];
+    }
+
+    async function loadByCity(city) {
+      setError();
+      setLoading(true);
+      try {
+        const place = await searchCity(city);
+        const forecast = await fetchWeather(place.latitude, place.longitude, place.timezone);
+        state.place = place.place;
+        state.latitude = place.latitude;
+        state.longitude = place.longitude;
+        state.timezone = place.timezone;
+        state.weather = forecast;
+        state.windows = makeWindowsFromForecast(forecast);
+        render();
+      } catch (err) {
+        setError(err.message || "Something went wrong while loading the forecast.");
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    async function loadByCoords(latitude, longitude) {
+      setError();
+      setLoading(true);
+      try {
+        const forecast = await fetchWeather(latitude, longitude, "auto");
+        state.place = await reverseLabel(latitude, longitude);
+        state.latitude = latitude;
+        state.longitude = longitude;
+        state.timezone = forecast.timezone || "auto";
+        state.weather = forecast;
+        state.windows = makeWindowsFromForecast(forecast);
+        render();
+      } catch (err) {
+        setError(err.message || "Could not load weather for your location.");
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    function savePreferences() {
+      const prefs = {
+        runwayDeg: state.runwayDeg,
+        preferredTemp: state.preferredTemp,
+        windTolerance: state.windTolerance,
+        rainStrict: state.rainStrict,
+        mode: state.mode
+      };
+      localStorage.setItem("vaultcastPrefs", JSON.stringify(prefs));
+    }
+
+    function loadPreferences() {
+      try {
+        const prefs = JSON.parse(localStorage.getItem("vaultcastPrefs") || "{}");
+        Object.assign(state, prefs);
+      } catch {
+        // If localStorage is blocked or corrupted, keep defaults.
+      }
+    }
+
+    els.form.addEventListener("submit", event => {
+      event.preventDefault();
+      const city = els.cityInput.value.trim();
+      if (!city) {
+        setError("Type a city or zip code first.");
+        return;
+      }
+      loadByCity(city);
+    });
+
+    els.geoBtn.addEventListener("click", () => {
+      if (!navigator.geolocation) {
+        setError("Your browser does not support location lookup. Type a city instead.");
+        return;
+      }
+      setError();
+      navigator.geolocation.getCurrentPosition(
+        pos => loadByCoords(pos.coords.latitude, pos.coords.longitude),
+        () => setError("Location permission was denied. No worries — just type a city instead."),
+        { enableHighAccuracy: true, timeout: 9000 }
+      );
+    });
+
+    els.sampleBtn.addEventListener("click", () => {
+      state.weather = null;
+      state.place = "Demo Track, Missouri";
+      state.windows = demoWindows;
+      render();
+    });
+
+    els.themeBtn.addEventListener("click", () => {
+      document.body.classList.toggle("light");
+      const light = document.body.classList.contains("light");
+      els.themeBtn.textContent = light ? "Dark mode" : "Light mode";
+      localStorage.setItem("vaultcastTheme", light ? "light" : "dark");
+    });
+
+    els.directionRange.addEventListener("input", event => {
+      state.runwayDeg = Number(event.target.value);
+      render();
+    });
+
+    document.querySelectorAll(".preset[data-deg]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.runwayDeg = Number(btn.dataset.deg);
+        render();
+      });
+    });
+
+    els.tempRange.addEventListener("input", event => {
+      state.preferredTemp = Number(event.target.value);
+      render();
+    });
+
+    els.windRange.addEventListener("input", event => {
+      state.windTolerance = Number(event.target.value);
+      render();
+    });
+
+    els.rainToggle.addEventListener("change", event => {
+      state.rainStrict = event.target.checked;
+      render();
+    });
+
+    els.modeRow.addEventListener("click", event => {
+      const btn = event.target.closest("button[data-mode]");
+      if (!btn) return;
+      state.mode = btn.dataset.mode;
+      render();
+    });
+
+    function boot() {
+      const savedTheme = localStorage.getItem("vaultcastTheme");
+      if (savedTheme === "light") {
+        document.body.classList.add("light");
+        els.themeBtn.textContent = "Dark mode";
+      }
+      loadPreferences();
+      state.windows = demoWindows;
+      render();
+    }
+
+    boot();
+  </script>
+</body>
+</html>
